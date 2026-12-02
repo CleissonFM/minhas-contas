@@ -25,6 +25,7 @@ App pessoal (PWA) para controlar quem me deve e o que eu devo.
 ## Empréstimos (aba própria)
 - Coleção `emprestimos` (mesmo esquema nos dois modos). Campos: `nome, telefone, valor, data, tipo ('juros'|'livre'), taxa (%), periodo ('mensal'|'dias'), dias, prazo, obs, pagamentos:[{d,v,nota}]`.
 - **Com juros:** a cada período (mês ou N dias, a partir da data do empréstimo) cobra `taxa × dívida atual`. Cada pagamento paga primeiro os juros pendentes; o resto abate a dívida. Ex.: 10 mil a 30% → paga 3 mil = só juros (dívida segue 10 mil); paga 4 mil = dívida 9 mil, próximos juros 2.700. Juros não pagos ficam como "juros atrasados", **sem juros sobre juros**. O período seguinte só começa a contar no dia seguinte ao vencimento.
+- **Parcelas combinadas (`parcelas:N`, opcional):** só anotação do combinado — NÃO muda a conta e NÃO tem parte fixa da dívida por parcela (o dono pediu assim em 02/12/2026). Ex.: 30 mil a 10%: paga 3 mil → deve 30 mil; paga 3 mil → deve 30 mil; paga 4 mil → deve 29 mil e o mês seguinte cobra 2.900. A ficha mostra "parcela k de N", "Já pagou × Falta pagar" e em cada pagamento se foi "Só os juros", "Juros + abateu" ou "Quitou tudo".
 - **Pagamento livre:** saldo = valor − pagamentos; prazo opcional.
 - Toda a conta está em `analisarEmp()`; testes em `testes/t25.js` (cenários) e `testes/t26.js` (telas).
 

@@ -166,6 +166,13 @@ h3.hoje .cnt{background:var(--mint);color:var(--accent)}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .fact{background:var(--bg);border-radius:14px;padding:10px 12px;min-width:0}
 .fact .k{font-size:12px;font-weight:600;color:var(--muted)}
+.pagfalta{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pagfalta .pf{border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0;background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.pagfalta .pf.falta{background:color-mix(in srgb,var(--out) 12%,var(--surface))}
+.pagfalta .pf span{font-size:12.5px;font-weight:700;color:var(--muted)}
+.pagfalta .pf b{font-size:20px}
+.pagfalta .pf.falta b{color:var(--out)}
+.pagfalta .pf small{font-size:12px;color:var(--muted)}
 .fact .v{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .plist{display:flex;flex-direction:column;gap:8px}
 .pr{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px;border-radius:16px;background:var(--bg)}
@@ -379,6 +386,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
   <div class="novidades" id="novidades" hidden>
     <div class="nh"><strong>Novidades no app</strong><button type="button" class="x" id="novFechar" aria-label="Fechar">×</button></div>
     <ul>
+      <li><b>Empréstimos:</b> anote em quantas parcelas a pessoa combinou pagar. A ficha mostra quanto ela já pagou, quanto falta e se cada pagamento foi só os juros ou abateu a dívida.</li>
       <li><b>Nova aba Empréstimos:</b> registre dinheiro emprestado com juros por período ou pagamento livre, e cada pagamento recebido.</li>
       <li><b>Sem conta e offline:</b> dá para usar só neste aparelho, sem internet. E o botão <b>Instalar o app</b> fica em “Conta”.</li>
       <li><b>Cobrança:</b> na ficha de cada pessoa, marque se pagou, se não respondeu ou o dia que prometeu pagar.</li>
@@ -559,6 +567,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
           <div class="field"><label>Período</label><div class="seg"><label><input type="radio" name="enPer" value="mensal" checked> Mês</label><label><input type="radio" name="enPer" value="dias"> Dias</label></div></div>
         </div>
         <div class="field" id="enDiasBox" hidden><label for="enDias">A cada quantos dias</label><input id="enDias" type="number" inputmode="numeric" min="1" max="365" value="30"></div>
+        <div class="field"><label for="enParc">Em quantas parcelas combinou pagar</label><input id="enParc" type="number" inputmode="numeric" min="1" max="120" step="1" placeholder="Ex.: 10 (deixe vazio se não combinou)"></div>
         <div class="mult" id="enPrev"></div>
         <p class="hint">Se pagar só os juros, a dívida continua igual. O que passar dos juros abate a dívida, e os juros do período seguinte são calculados sobre o que sobrou.</p>
       </div>
@@ -1149,8 +1158,15 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     if(P<=0.005 && jp<=0.005) quitado=true;
     const ult=out.periodos[out.periodos.length-1];
     let venc=quitado?null:(ult?ult.fim:inicioPeriodo(e,1)), jpShow=jp;
+    let kv=Math.max(1,out.periodos.length);
     // venceu hoje e os juros já foram pagos: mostra o próximo período
-    if(!quitado && jp<=0.005 && venc && venc<=t){ venc=inicioPeriodo(e,out.periodos.length+1); jpShow=r2(taxa*P); }
+    if(!quitado && jp<=0.005 && venc && venc<=t){ kv++; venc=inicioPeriodo(e,out.periodos.length+1); jpShow=r2(taxa*P); }
+    // parcelas combinadas: só anota o combinado (N vezes). A conta não muda: juros sobre a dívida atual; só o que passa dos juros abate.
+    const n=parseInt(e.parcelas)||0;
+    if(n>0){
+      out.parcelas=n; out.parcelaN=kv; out.ultimaData=inicioPeriodo(e,n); out.passouPrazo=!quitado&&kv>n;
+      out.pagasN=Math.min(n,out.periodos.filter(x=>x.pago>=x.juros-0.005).length);
+    }
     out.principal=P; out.jurosAcumulado=jp; out.jurosPend=jpShow; out.saldo=r2(P+jpShow); out.venc=venc; out.pagoTotal=pagoTotal;
     out.jurosAtrasados=quitado?0:atrasoBase; out.jurosPeriodo=ult?ult.juros:0;
     out.proxJuros=r2(taxa*P);
@@ -1160,19 +1176,22 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
   window.__testes = Object.assign(window.__testes||{}, {analisarEmp}); // usado pelos testes automáticos
   function descEmp(e){
     if(e.tipo==='livre') return `${fmt(e.valor)} emprestado em ${br(e.data)} · pagamento livre${e.prazo?' até '+br(e.prazo):''}`;
-    return `${fmt(e.valor)} em ${br(e.data)} · ${nx(e.taxa)}% ${e.periodo==='dias'?'a cada '+(e.dias||30)+' dias':'ao mês'}`;
+    return `${fmt(e.valor)} em ${br(e.data)} · ${nx(e.taxa)}% ${e.periodo==='dias'?'a cada '+(e.dias||30)+' dias':'ao mês'}${e.parcelas>0?' · combinou em '+e.parcelas+'x':''}`;
   }
+  function parcTxt(a){ return a.passouPrazo ? `passou das ${a.parcelas} parcelas combinadas` : `parcela ${a.parcelaN} de ${a.parcelas}`; }
   function fraseEmp(e,a){
     if(a.estado==='done') return 'Quitado';
     if(e.tipo==='livre') return `Pagou ${fmt(a.pagoTotal)} de ${fmt(e.valor)}`+(a.estado==='late'?' · prazo venceu':'');
-    if(a.estado==='late') return `Juros atrasados: ${fmt(a.jurosAtrasados)}`;
-    if(a.estado==='hoje') return `Vence hoje · juros ${fmt(a.jurosPend)}`;
-    return `Vence ${diaSem(a.venc)} ${dm(a.venc)} · juros ${fmt(a.jurosPend)}`;
+    const p=a.parcelas?' · '+parcTxt(a):'';
+    if(a.estado==='late') return `Juros atrasados: ${fmt(a.jurosAtrasados)}${p}`;
+    if(a.estado==='hoje') return `Vence hoje · juros ${fmt(a.jurosPend)}${p}`;
+    return `Vence ${diaSem(a.venc)} ${dm(a.venc)} · juros ${fmt(a.jurosPend)}${p}`;
   }
   function msgEmp(e,a){
     const n=e.nome.trim().split(/\s+/)[0];
     if(a.estado==='done') return `Olá ${n}, tudo bem?`;
     if(e.tipo==='livre') return `Olá ${n}, tudo bem? Passando para lembrar do empréstimo: até agora você pagou ${fmt(a.pagoTotal)} de ${fmt(e.valor)}. Falta ${fmt(a.saldo)}.${e.prazo?' O prazo combinado é '+br(e.prazo)+'.':''}`;
+    if(a.parcelas&&!a.passouPrazo) return `Olá ${n}, tudo bem? Passando para lembrar do empréstimo: a ${a.parcelaN}ª parcela (de ${a.parcelas}) vence dia ${br(a.venc)}. Os juros são ${fmt(a.jurosPend)}; o que passar disso abate a dívida, que hoje é ${fmt(a.principal)}. Para quitar tudo, ${fmt(a.saldo)}.`;
     return `Olá ${n}, tudo bem? Passando para lembrar do empréstimo: o vencimento é dia ${br(a.venc)}. Para ficar em dia são ${fmt(a.jurosPend)} de juros. Para quitar tudo, ${fmt(a.saldo)}.`;
   }
   function renderEmprestimos(){
@@ -1196,7 +1215,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
       l.forEach(({e,a})=>{
         const r=document.createElement('div'); r.className='row '+st; r.tabIndex=0; r.setAttribute('role','button');
         const ini=e.nome.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
-        r.innerHTML=`<span class="av" style="--h:${hue(e.nome)}">${esc(ini)}</span><span style="min-width:0"><span class="nm">${esc(e.nome)}</span><span class="st">${esc(fraseEmp(e,a))}</span>${a.estado!=='done'?`<span class="val">${fmt(a.saldo)} para quitar</span>`:''}</span><span class="amt">${e.telefone&&a.estado!=='done'?`<a class="wamini" href="https://wa.me/${telDig(e.telefone)}?text=${encodeURIComponent(msgEmp(e,a))}" target="_blank" rel="noopener" aria-label="WhatsApp de ${esc(e.nome)}">${WA}</a>`:''}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>`;
+        r.innerHTML=`<span class="av" style="--h:${hue(e.nome)}">${esc(ini)}</span><span style="min-width:0"><span class="nm">${esc(e.nome)}</span><span class="st">${esc(fraseEmp(e,a))}</span>${a.estado!=='done'?`<span class="val">Pagou ${fmt(a.pagoTotal)} · falta ${fmt(a.saldo)}</span>`:`<span class="val">Pagou ${fmt(a.pagoTotal)}</span>`}</span><span class="amt">${e.telefone&&a.estado!=='done'?`<a class="wamini" href="https://wa.me/${telDig(e.telefone)}?text=${encodeURIComponent(msgEmp(e,a))}" target="_blank" rel="noopener" aria-label="WhatsApp de ${esc(e.nome)}">${WA}</a>`:''}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span>`;
         const abrir=()=>{ empId=e.id; go('emp'); };
         r.addEventListener('click',ev=>{ if(ev.target.closest('.wamini')) return; abrir(); });
         r.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); abrir(); } });
@@ -1217,7 +1236,8 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     if(a.estado==='done') txt='Empréstimo quitado.';
     else if(e.tipo==='livre') txt=`Falta ${fmt(a.saldo)}. Já pagou ${fmt(a.pagoTotal)} de ${fmt(e.valor)}.`+(a.estado==='late'?` O prazo combinado (${br(e.prazo)}) já passou.`:'');
     else if(a.estado==='late') txt=`Juros atrasados: ${fmt(a.jurosAtrasados)}. Até ${br(a.venc)}: ${fmt(a.jurosPend)} para ficar em dia, ou ${fmt(a.saldo)} para quitar.`;
-    else txt=`${a.estado==='hoje'?'Vence hoje':'Vence '+diaSem(a.venc)+', '+br(a.venc)}: ${fmt(a.jurosPend)} de juros para ficar em dia, ou ${fmt(a.saldo)} para quitar.`;
+    else txt=`${a.parcelas&&!a.passouPrazo?'Parcela '+a.parcelaN+' de '+a.parcelas+' · ':''}${a.estado==='hoje'?'Vence hoje':'Vence '+diaSem(a.venc)+', '+br(a.venc)}: ${fmt(a.jurosPend)} de juros para ficar em dia, ou ${fmt(a.saldo)} para quitar.`;
+    if(a.passouPrazo&&a.estado!=='done') txt+=` Já passou das ${a.parcelas} parcelas combinadas (até ${br(a.ultimaData)}).`;
     st.innerHTML=(a.estado==='late'?ICON_ALERT:ICON_OK)+'<span>'+esc(txt)+'</span>';
     // contato
     const cb=$('#eContato');
@@ -1225,11 +1245,14 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     // resumo
     const facts = e.tipo==='livre'
       ? [['Emprestado',fmt(e.valor)],['Já pagou',fmt(a.pagoTotal)],['Falta',fmt(a.saldo)],['Prazo',e.prazo?br(e.prazo):'Sem prazo']]
-      : [['Dívida atual',fmt(a.principal)],['Juros pendentes',fmt(a.jurosPend)],['Para quitar',fmt(a.saldo)],['Vencimento',a.venc?br(a.venc):'—']];
+      : [['Combinado',a.parcelas?`${a.parcelas} parcelas (até ${br(a.ultimaData)})`:'Sem nº de parcelas'],['Dívida atual',fmt(a.principal)],['Juros do período',fmt(a.jurosPend)],['Para quitar',fmt(a.saldo)]];
     $('#eResumo').innerHTML=`<div class="it"><strong>Resumo</strong><span class="pg" style="background:none;padding:0;font-size:13px;color:var(--muted);font-weight:700">${e.tipo==='livre'?'Pagamento livre':nx(e.taxa)+'% '+(e.periodo==='dias'?'a cada '+(e.dias||30)+' dias':'ao mês')}</span></div>
       <div class="prog" aria-hidden="true"><span style="width:${Math.min(100,Math.round((1-(a.principal/(e.valor||1)))*100))}%"></span></div>
       <div class="facts">${facts.map(([k,v])=>`<div class="fact"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>
       ${e.tipo!=='livre'&&a.estado!=='done'?`<p class="muted" style="margin:0;font-size:13.5px">Se pagar só os juros (${fmt(a.jurosPend)}), a dívida continua ${fmt(a.principal)} e o próximo período cobra ${fmt(a.proxJuros)} de juros.</p>`:''}
+      ${(()=>{ const pj=r2(a.pags.reduce((s,p)=>s+p.juros,0)), pd=r2(a.pags.reduce((s,p)=>s+p.principal,0));
+        return `<div class="pagfalta"><div class="pf ok"><span>Já pagou</span><b>${fmt(a.pagoTotal)}</b>${e.tipo!=='livre'?`<small>${fmt(pj)} de juros · ${fmt(pd)} da dívida</small>`:`<small>de ${fmt(e.valor)}</small>`}</div><div class="pf falta"><span>Falta pagar</span><b>${fmt(a.estado==='done'?0:a.saldo)}</b><small>${a.estado==='done'?'quitado':(e.tipo==='livre'?'para quitar':`dívida ${fmt(a.principal)} + juros ${fmt(a.jurosPend)}`)}</small></div></div>`; })()}
+      ${a.parcelas?`<p class="muted" style="margin:0;font-size:13.5px">Parcelas: ${a.pagasN} de ${a.parcelas} com os juros pagos${a.passouPrazo?' · já passou do combinado':' · está na '+a.parcelaN+'ª'}.</p>`:''}
       ${e.obs?`<div class="obs">${esc(e.obs)}</div>`:''}`;
     // registrar pagamento
     const pb=$('#ePagar');
@@ -1267,7 +1290,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     const hb=$('#eHist'); const ps=a.pags.slice().reverse();
     const rec=p=>`Olá ${e.nome.split(' ')[0]}! Confirmo que recebi ${fmt(p.v)} em ${br(p.d)}${e.tipo!=='livre'?` (${fmt(p.juros)} de juros e ${fmt(p.principal)} da dívida)`:''}. ${p.saldoDepois>0.005?'Falta '+fmt(p.saldoDepois)+'.':'Empréstimo quitado.'} Obrigado!`;
     hb.innerHTML=`<div class="it"><strong>Pagamentos</strong><span class="muted" style="font-size:13px;font-weight:700">${ps.length?fmt(a.pagoTotal)+' no total':''}</span></div>
-      ${ps.length?ps.map(p=>`<div class="pg"><span class="t">${br(p.d)} · ${fmt(p.v)}</span><span style="display:flex;gap:8px;align-items:center">${e.telefone?`<a class="rlink" href="https://wa.me/${telDig(e.telefone)}?text=${encodeURIComponent(rec(p))}" target="_blank" rel="noopener">Recibo</a>`:''}<button type="button" class="x" data-del="${p.i}" aria-label="Apagar pagamento">×</button></span><small>${e.tipo!=='livre'?`Juros ${fmt(p.juros)} · abateu ${fmt(p.principal)} · `:''}ficou devendo ${fmt(p.saldoDepois)}${p.nota?' · '+esc(p.nota):''}</small></div>`).join(''):'<p class="muted" style="margin:0;font-size:14px">Nenhum pagamento registrado ainda.</p>'}
+      ${ps.length?ps.map(p=>`<div class="pg"><span class="t">${br(p.d)} · ${fmt(p.v)}</span><span style="display:flex;gap:8px;align-items:center">${e.telefone?`<a class="rlink" href="https://wa.me/${telDig(e.telefone)}?text=${encodeURIComponent(rec(p))}" target="_blank" rel="noopener">Recibo</a>`:''}<button type="button" class="x" data-del="${p.i}" aria-label="Apagar pagamento">×</button></span><small>${e.tipo!=='livre'?`<b>${p.saldoDepois<=0.005?'Quitou tudo':(p.principal>0.005?'Juros + abateu da dívida':(p.juros>=p.v-0.005&&p.v>0?'Só os juros':''))}</b> · juros ${fmt(p.juros)} · abateu ${fmt(p.principal)} · `:''}ficou devendo ${fmt(p.saldoDepois)}${p.nota?' · '+esc(p.nota):''}</small></div>`).join(''):'<p class="muted" style="margin:0;font-size:14px">Nenhum pagamento registrado ainda.</p>'}
       ${e.tipo!=='livre'&&a.periodos.length?`<details class="hist"><summary>Extrato por período (${a.periodos.length})</summary><div class="ext">${a.periodos.slice().reverse().map(x=>`<div class="l ${x.pago>=x.juros-0.005?'pago':(x.fim<=t?'falta':'')}"><span>${dm(x.ini)} a ${dm(x.fim)} · ${nx(e.taxa)}% de ${fmt(x.base)}</span><b>${fmt(x.juros)}</b></div>`).join('')}</div></details>`:''}`;
     hb.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async()=>{
       const i=+b.dataset.del, antes=(e.pagamentos||[]).slice(), novos=antes.filter((_,ix)=>ix!==i);
@@ -1290,11 +1313,11 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
   function empFormUI(){
     const juros=fe.enTipo.value==='juros'; $('#enJurosBox').hidden=!juros; $('#enLivreBox').hidden=juros;
     $('#enDiasBox').hidden=fe.enPer.value!=='dias';
-    const v=parseValor($('#enValor').value), tx=parseValor($('#enTaxa').value);
+    const v=parseValor($('#enValor').value), tx=parseValor($('#enTaxa').value), np=parseInt($('#enParc').value)||0;
     if(juros && v>0 && tx>0){
       const fake={valor:v,taxa:tx,tipo:'juros',data:$('#enData').value||today(),periodo:fe.enPer.value,dias:parseInt($('#enDias').value)||30};
       const venc=inicioPeriodo(fake,1), j=r2(v*tx/100);
-      $('#enPrev').innerHTML=`Em <b>${br(venc)}</b>: <b>${fmt(v+j)}</b> para quitar, ou <b>${fmt(j)}</b> só de juros.<br>Se pagar só os juros, no período seguinte deve ${fmt(v+j)} de novo.`;
+      $('#enPrev').innerHTML=(np>0?`Combinou pagar em <b>${np} parcelas</b>: da 1ª em <b>${br(venc)}</b> até a última em <b>${br(inicioPeriodo(fake,np))}</b>.<br>`:'')+`Em <b>${br(venc)}</b>: <b>${fmt(j)}</b> de juros, ou <b>${fmt(v+j)}</b> para quitar.<br>Se pagar só os juros, continua devendo ${fmt(v)}. O que passar dos juros abate a dívida.`;
     } else $('#enPrev').innerHTML='';
   }
   fe.addEventListener('input',empFormUI); fe.addEventListener('change',empFormUI);
@@ -1305,7 +1328,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
   function editarEmp(e){
     resetEmpForm(); empEditId=e.id;
     $('#enNome').value=e.nome; $('#enTel').value=e.telefone?telFmt(e.telefone):''; $('#enValor').value=num(e.valor); $('#enData').value=e.data;
-    fe.enTipo.value=e.tipo||'juros'; $('#enTaxa').value=e.taxa?nx(e.taxa):''; fe.enPer.value=e.periodo||'mensal'; $('#enDias').value=e.dias||30; $('#enPrazo').value=e.prazo||''; $('#enObs').value=e.obs||'';
+    fe.enTipo.value=e.tipo||'juros'; $('#enTaxa').value=e.taxa?nx(e.taxa):''; fe.enPer.value=e.periodo||'mensal'; $('#enDias').value=e.dias||30; $('#enParc').value=e.parcelas>0?e.parcelas:''; $('#enPrazo').value=e.prazo||''; $('#enObs').value=e.obs||'';
     $('#empFormTit').textContent='Editar empréstimo'; $('#enSalvar').textContent='Salvar alterações'; $('#enCancelar').hidden=false; empFormUI(); go('novoEmp');
   }
   $('#enCancelar').addEventListener('click',()=>{ go(empEditId?'emp':'lista'); });
@@ -1316,9 +1339,10 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     if(!nome){ toast('Informe o nome.'); return; }
     if(!(valor>0)){ toast('Informe o valor emprestado.'); $('#enValor').focus(); return; }
     if(tipo==='juros' && !(taxa>0)){ toast('Informe os juros (%) ou escolha “Pagamento livre”.'); $('#enTaxa').focus(); return; }
+    const parcelas=tipo==='juros'?Math.max(0,Math.min(120,parseInt($('#enParc').value)||0)):0;
     const antigo=empEditId?emprestimos.find(x=>x.id===empEditId):null;
     const doc={nome,telefone:$('#enTel').value.replace(/\D/g,''),valor,data:$('#enData').value||today(),tipo,
-      taxa:tipo==='juros'?taxa:0,periodo:fe.enPer.value,dias:parseInt($('#enDias').value)||30,prazo:tipo==='livre'?($('#enPrazo').value||null):null,
+      taxa:tipo==='juros'?taxa:0,periodo:fe.enPer.value,dias:parseInt($('#enDias').value)||30,parcelas,prazo:tipo==='livre'?($('#enPrazo').value||null):null,
       obs:$('#enObs').value.trim(),pagamentos:antigo?(antigo.pagamentos||[]):[],criadoEm:antigo?antigo.criadoEm:new Date().toISOString(),atualizadoEm:new Date().toISOString()};
     const ref=empEditId?db.doc('emprestimos/'+empEditId):db.collection('emprestimos').doc();
     $('#enSalvar').disabled=true;
@@ -1594,7 +1618,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     $('#coresFechar').addEventListener('click',()=>{ $('#sheetCores').hidden=true; });
     $('#sheetCores').addEventListener('click',e=>{ if(e.target.id==='sheetCores') $('#sheetCores').hidden=true; });
     // aviso de novidades: aparece uma vez a cada versão nova
-    const VERSAO='2026-11-12e';
+    const VERSAO='2026-12-02a';
     if(!lsGet('cc_uid')) lsSet('cc_novidades',VERSAO); // quem está chegando agora não precisa do aviso
     if(lsGet('cc_novidades')!==VERSAO) $('#novidades').hidden=false;
     $('#novFechar').addEventListener('click',()=>{ $('#novidades').hidden=true; lsSet('cc_novidades',VERSAO); });
