@@ -1146,7 +1146,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     const taxa=(e.taxa||0)/100; let k=0, quitado=false;
     while(k<600){
       const ini=inicioPeriodo(e,k);
-      if(k>0 && ini>=t) break; // o período novo só começa a contar no dia seguinte ao vencimento
+      if(k>0 && ini>=t && !(pags.length && pags[pags.length-1].d>ini)) break; // o período novo só começa a contar no dia seguinte ao vencimento
       while(pi<pags.length && (k===0 ? pags[pi].d<ini : pags[pi].d<=ini)) aplica(pags[pi++]);
       if(P<=0.005 && jp<=0.005){ quitado=true; break; }
       atrasoBase=jp;
@@ -1160,7 +1160,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
     let venc=quitado?null:(ult?ult.fim:inicioPeriodo(e,1)), jpShow=jp;
     let kv=Math.max(1,out.periodos.length);
     // venceu hoje e os juros já foram pagos: mostra o próximo período
-    if(!quitado && jp<=0.005 && venc && venc<=t){ kv++; venc=inicioPeriodo(e,out.periodos.length+1); jpShow=r2(taxa*P); }
+    if(!quitado && jp<=0.005 && venc){ kv++; venc=inicioPeriodo(e,out.periodos.length+1); jpShow=r2(taxa*P); }
     // parcelas combinadas: só anota o combinado (N vezes). A conta não muda: juros sobre a dívida atual; só o que passa dos juros abate.
     const n=parseInt(e.parcelas)||0;
     if(n>0){
