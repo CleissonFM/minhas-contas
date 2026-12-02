@@ -748,7 +748,7 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
   }
 
   let contas=[], db=null, ready=false, editId=null, calcManual=false;
-  let view='lista', tipoLista='receber', pessoaKey=null, selParc=null;
+  let view='lista', tipoLista='receber', pessoaKey=null, selParc=null; let emprestimos=[], empId=null, empEditId=null; const r2=v=>Math.round((v||0)*100)/100;
   const verTodas=new Set(), abertosHist=new Set(), mesAberto=new Set();
   try{ const t=localStorage.getItem('cc_tipo'); if(t==='pagar'||t==='emprestimo') tipoLista=t; }catch(e){}
 
@@ -1126,8 +1126,8 @@ html[data-tema="marinho"][data-theme="dark"]{--bg:#070d17;--surface:#111a2a;--in
 
 
   // =================== EMPRÉSTIMOS ===================
-  let emprestimos=[], empId=null, empEditId=null;
-  const r2=v=>Math.round((v||0)*100)/100;
+
+
   function inicioPeriodo(e,k){ const b=parseISO(e.data); return iso(e.periodo==='dias' ? new Date(b.getFullYear(),b.getMonth(),b.getDate()+k*(e.dias||30)) : addMonths(b,k)); }
   // simula o empréstimo: juros cobrados no início de cada período sobre o que ainda se deve;
   // cada pagamento paga primeiro os juros pendentes e o resto abate a dívida.
